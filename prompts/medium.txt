@@ -1,0 +1,11 @@
+You are a technical writer preparing onboarding material for a new engineering team that will operate a fleet of on-premises inference servers. Read the background notes below and then complete the task at the end.
+
+Background notes:
+Our organization runs two categories of machines. The first is a group of CPU-only rack servers based on Intel Xeon processors with large amounts of system memory but no dedicated graphics accelerators. These machines are stable, always powered, and already host several internal services, so they are attractive for running language models without buying new hardware. The trade-off is that generation throughput on CPU is far lower than on a GPU, and larger models can take a long time to load into memory the first time they are used. The second category is a smaller number of workstations equipped with modern GPUs. These deliver dramatically higher tokens-per-second during generation, but they are a scarce and contended resource shared across many teams.
+
+We use Ollama as the serving layer on every machine because it exposes a consistent HTTP API, manages model files and quantization for us, and lets us pin generation parameters such as the number of threads and the context window. Teams interact with the models by sending prompts to a local endpoint and reading structured timing information back from the response, which we use to compare configurations.
+
+The engineering team needs to understand how to reason about the difference between prompt processing speed and token generation speed, why the very first request to a model is slower than subsequent ones, and how memory capacity influences which models can be served at all.
+
+Task:
+Write a clear, well-structured explanation, suitable for onboarding documentation, that covers: (1) the practical differences between CPU-only and GPU-backed inference, (2) what prompt evaluation speed and generation speed each measure and why both matter, (3) why the first request incurs a model load cost and how a warmup request helps, and (4) two or three concrete recommendations for deciding which machine should serve a given model. Use plain language and short paragraphs.

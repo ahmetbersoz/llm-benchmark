@@ -1,0 +1,110 @@
+# =============================================================================
+# Ollama LLM Benchmark - configuration
+# -----------------------------------------------------------------------------
+# Everything the benchmark needs is defined here. Copy/edit this file to change
+# the models, the Ollama host, repeat counts, generation parameters and the
+# quality test set. The OLLAMA_HOST environment variable (if set) overrides the
+# `ollama.host` value below.
+# =============================================================================
+
+ollama:
+  # Base URL of the Ollama server. Can be overridden with OLLAMA_HOST.
+  # A bare "host:port" (no scheme) is also accepted and normalized to http://.
+  host: "http://localhost:11434"
+  # HTTP request timeout in seconds. CPU-only inference on large models can be
+  # slow, so keep this generous.
+  request_timeout: 900
+
+# Models to benchmark. These must already be pulled on the target machine
+# (`ollama pull <model>`). Edit this list freely.
+models:
+  - "gemma4:12b"
+  - "qwen3:8b"
+  - "qwen3-coder:30b"
+  - "gemma4:26b-a4b"
+  - "gpt-oss:20b"
+  - "qwen3:4b"
+
+# Ollama generation options passed through to /api/generate.
+# See: https://github.com/ollama/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values
+ollama_options:
+  # Number of CPU threads. Tune to the machine (e.g. 32 on the Xeon 4215R).
+  num_thread: 32
+  # Context window. Must be large enough for the long prompt (~2000 tokens).
+  num_ctx: 4096
+  # temperature 0 + a fixed seed make quality results as deterministic as
+  # possible so runs are comparable across machines.
+  temperature: 0
+  seed: 42
+
+# -----------------------------------------------------------------------------
+# Speed benchmark settings
+# -----------------------------------------------------------------------------
+speed:
+  # Number of measured repeats per (model, prompt size). Mean + std are reported.
+  repeats: 3
+  # Run one extra (discarded) generation first so model load time does not
+  # distort the measured runs.
+  warmup: true
+  # Number of tokens to generate per run (num_predict). Enough tokens are needed
+  # to get a stable generation tokens/sec figure.
+  max_tokens: 256
+  # Prompt files of increasing length. Approximate token counts in the names.
+  prompts:
+    short: "prompts/short.txt"    # ~50 tokens
+    medium: "prompts/medium.txt"  # ~500 tokens
+    long: "prompts/long.txt"      # ~2000 tokens
+
+# -----------------------------------------------------------------------------
+# Quality benchmark settings
+# -----------------------------------------------------------------------------
+quality:
+  # Max tokens for quality answers (code/JSON answers need a bit of room).
+  max_tokens: 512
+  # Test set grouped by category. Supported check types:
+  #   exact_match  - normalized answer equals `expected`
+  #   contains     - `expected` substring appears in the answer
+  #   regex        - `expected` regex matches the answer
+  #   numeric      - any number in the answer equals `expected` (within tolerance)
+  #   json_valid   - answer parses as JSON; `required_keys` must be present
+  #   keywords_all - every string in `expected` appears in the answer
+  #   keywords_any - at least one string in `expected` appears in the answer
+  tests:
+    math:
+      - id: math_1
+        prompt: "What is 17 multiplied by 23? Reply with only the number."
+        check: numeric
+        expected: 391
+      - id: math_2
+        prompt: "A train travels 60 km in 45 minutes. What is its average speed in km/h? Reply with only the number."
+        check: numeric
+        expected: 80
+
+    logic:
+      - id: logic_1
+        prompt: "All roses are flowers. Some flowers fade quickly. Can we conclude that some roses fade quickly? Answer yes or no."
+        check: regex
+        expected: "\\bno\\b"
+      - id: logic_2
+        prompt: "If it takes 5 machines 5 minutes to make 5 widgets, how many minutes does it take 100 machines to make 100 widgets? Reply with only the number."
+        check: numeric
+        expected: 5
+
+    coding:
+      - id: code_1
+        prompt: "Write a Python function named `is_even` that returns True if a number is even. Reply with only the code."
+        check: keywords_all
+        expected: ["def is_even", "% 2"]
+      - id: code_2
+        prompt: "In Python, how do you reverse a string s? Give a single one-line expression."
+        check: contains
+        expected: "[::-1]"
+
+    json_format:
+      - id: json_1
+        prompt: 'Return a JSON object with keys "name" (string) and "age" (number) for a person named Alice who is 30. Reply with only JSON.'
+        check: json_valid
+        required_keys: ["name", "age"]
+      - id: json_2
+        prompt: "Output a JSON array containing the first three prime numbers. Reply with only JSON."
+        check: json_valid

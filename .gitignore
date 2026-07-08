@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Benchmark outputs (keep the results/ folder via .gitkeep, ignore the data)
+results/*.json
+report.html
+*.png
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

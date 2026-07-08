@@ -1,0 +1,1 @@
+Explain in a single short paragraph what a large language model is and why running one locally can be useful. Keep the answer concise and clear for a non-technical reader.
