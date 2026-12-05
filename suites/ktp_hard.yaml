@@ -1,0 +1,1597 @@
+# =============================================================================
+# KTP hard suite
+# -----------------------------------------------------------------------------
+# Hard, auto-graded questions built around the GIA x UCL KTP project context:
+# UK built-environment consultancy services (daylight & sunlight, rights of
+# light, party wall, wind, solar PV, measured survey), cross-selling, process
+# mining on project event logs, data extraction for a knowledge repository,
+# SQL for the "GIA AI chatbot" questions, and executable Python tools.
+#
+# All companies, people and figures below are FICTIONAL. Real GIA data is
+# deliberately not included, so this file is safe to commit and share.
+#
+# Run only this suite:
+#   python benchmark.py --quality-only --suite ktp_hard
+# Check types are documented in src/grading.py. Validate the suite (no model
+# needed) with:
+#   python tools/validate_suites.py
+# =============================================================================
+name: ktp_hard
+description: >
+  Hard KTP / UK built-environment questions: domain rules, quantitative
+  reasoning, process mining, JSON extraction, rule application, executable
+  Python and SQL, long-context minutes and Turkish reasoning.
+
+# Thinking models need room to reason before the final answer.
+max_tokens: 2048
+
+system: >
+  You are an analyst at GIA, a UK built-environment consultancy (daylight and
+  sunlight, rights of light, party wall, wind microclimate, solar PV, measured
+  survey), working on a Knowledge Transfer Partnership with UCL. All companies,
+  people and figures in the questions are fictional. Be precise and follow the
+  requested output format exactly.
+
+# Appended to every question whose check type starts with "answer_".
+answer_instruction: >
+  You may reason step by step first. The LAST line of your reply must be
+  exactly in the form `ANSWER: <final answer>` with nothing after it.
+
+# -----------------------------------------------------------------------------
+# Shared text blocks (a question uses one with `context: <name>`)
+# -----------------------------------------------------------------------------
+contexts:
+  fee_income: |
+    Fictional fee income of a consultancy (GBP, ex VAT):
+
+    | Service line        | FY2024    | FY2025    |
+    |---------------------|-----------|-----------|
+    | Rights of Light     | 5,000,000 | 6,400,000 |
+    | Party Wall          | 1,000,000 | 1,600,000 |
+    | Daylight & Sunlight | 2,000,000 | 2,400,000 |
+    | Wind                |   800,000 | 1,200,000 |
+    | Other               |   200,000 |   400,000 |
+
+  event_log: |
+    Fictional event log of consultancy projects (one row per event, rows of a
+    case are in chronological order). Columns: case_id, activity.
+
+    case_id,activity
+    P1,Enquiry
+    P1,Fee Proposal
+    P1,Instruction
+    P1,Due Diligence
+    P1,3D Modelling
+    P1,Analysis
+    P1,QA
+    P1,Report
+    P1,Invoice
+    P2,Enquiry
+    P2,Fee Proposal
+    P2,Instruction
+    P2,Due Diligence
+    P2,3D Modelling
+    P2,Analysis
+    P2,QA
+    P2,Report
+    P2,Invoice
+    P3,Enquiry
+    P3,Fee Proposal
+    P3,Fee Proposal
+    P3,Instruction
+    P3,3D Modelling
+    P3,Analysis
+    P3,QA
+    P3,Analysis
+    P3,QA
+    P3,Report
+    P3,Invoice
+    P4,Enquiry
+    P4,Fee Proposal
+    P4,Instruction
+    P4,Due Diligence
+    P4,3D Modelling
+    P4,Analysis
+    P4,QA
+    P4,Report
+    P4,Invoice
+    P5,Enquiry
+    P5,Fee Proposal
+    P6,Enquiry
+    P6,Fee Proposal
+    P6,Instruction
+    P6,3D Modelling
+    P6,Analysis
+    P6,QA
+    P6,Report
+    P6,Invoice
+    P7,Enquiry
+    P7,Fee Proposal
+    P7,Instruction
+    P7,Due Diligence
+    P7,3D Modelling
+    P7,Analysis
+    P7,QA
+    P7,Analysis
+    P7,QA
+    P7,Report
+    P7,Invoice
+    P8,Enquiry
+    P8,Fee Proposal
+    P8,Instruction
+    P8,3D Modelling
+    P8,Analysis
+    P8,QA
+    P8,Report
+    P8,Invoice
+
+  cross_sell_rules: |
+    Cross-selling rules for a project that has already instructed a Daylight &
+    Sunlight assessment. Apply EVERY rule that matches:
+    R1 Wind: the tallest proposed building is 25 m or taller, OR the scheme has
+       8 or more storeys.
+    R2 Party Wall: proposed excavation is within 3 m of a neighbouring building,
+       OR new works are built on or astride the boundary line.
+    R3 Rights of Light: neighbouring windows face the site AND the proposed
+       massing is larger than the existing building on the site.
+    R4 Solar Glare: the facade is predominantly glazed AND the site is within
+       1 km of an airport runway or within 500 m of an operational railway line.
+    R5 Measured Survey: no 3D context model and no survey of the site exists.
+    R6 Solar PV: the client mentions net zero, carbon targets or rooftop
+       renewables.
+    Allowed service names: Wind, Party Wall, Rights of Light, Solar Glare,
+    Measured Survey, Solar PV. Never include Daylight & Sunlight. If no rule
+    matches, the answer is NONE.
+
+  gia_db_schema: |
+    SQLite database of a fictional consultancy:
+
+    CREATE TABLE clients(
+      client_id INTEGER PRIMARY KEY,
+      name TEXT,          -- company name
+      sector TEXT         -- 'Developer', 'Architect', 'Planner' or 'Public'
+    );
+    CREATE TABLE projects(
+      project_id INTEGER PRIMARY KEY,
+      client_id INTEGER REFERENCES clients(client_id),
+      service TEXT,       -- 'Daylight', 'Rights of Light', 'Party Wall', 'Wind' or 'Solar PV'
+      start_date TEXT,    -- ISO date 'YYYY-MM-DD'
+      fee REAL            -- agreed fee in GBP
+    );
+    CREATE TABLE invoices(
+      invoice_id INTEGER PRIMARY KEY,
+      project_id INTEGER REFERENCES projects(project_id),
+      issued_date TEXT,   -- ISO date
+      paid_date TEXT,     -- ISO date, NULL if not paid yet
+      amount REAL         -- GBP
+    );
+
+    Reply with exactly one SQLite query in a single ```sql code block.
+
+  lmc3_minutes: |
+    LOCAL MANAGEMENT COMMITTEE (LMC) - MEETING 3 - MINUTES (fictional)
+    Date: 14 October 2026. Location: company office, London.
+    Present: KTP Associate (KA), Company Supervisor (CS), Academic Supervisor
+    (AS), Innovate UK KTP Adviser (ADV), Head of R&D (HRD).
+
+    1. Matters arising from LMC2
+    The action from LMC2 for ADV to circulate the revised KTP reporting template
+    was completed in August. The action for CS to arrange access to the email
+    archive was also completed. The action for KA to draft the process maps for
+    the Wind team was closed as superseded by the new swim-lane maps.
+
+    2. Progress
+    Stage 4 (knowledge repository implementation) is reported as 60% complete.
+    The planning-application ingestion pipeline now processes 1,840
+    applications per week from 33 London boroughs, up from 1,150 per week at
+    LMC2. The address-matching step links 91% of applications to a UPRN; the
+    target agreed at LMC2 was 95%. AS noted that the remaining 9% are mostly
+    sites without a single address (e.g. large estates).
+
+    3. Budget
+    Of the GBP 10,000 hardware and cloud contingency, GBP 3,200 has been spent
+    on a GPU workstation and GBP 1,150 on cloud storage. HRD confirmed that a
+    quote of GBP 2,400 for additional storage is on hold and has NOT been spent.
+
+    4. Risk register
+    R4 (poor data quality in the ERP/CRM system) was raised from Medium to High.
+    R7 (low staff adoption of new tools) was lowered from Medium to Low after
+    the Party Wall team volunteered as early adopters. R2 (associate workload)
+    remains Medium.
+
+    5. Decisions
+    D1: The Workflow Manager will be piloted with the Party Wall team first,
+    not the Daylight team, because Party Wall processes are the most
+    standardised.
+    D2: Multimodal (image) document parsing is postponed to future work.
+
+    6. Action items
+    A1: KA to deliver the data quality report for the ERP/CRM system by
+        6 November 2026.
+    A2: CS to nominate two Party Wall surveyors for the pilot by
+        21 October 2026.
+    A3: AS to review the draft journal paper on process mining by
+        30 November 2026.
+    A4: KA to run the local LLM benchmark on the on-premises server and
+        circulate the results by 28 October 2026.
+    A5: HRD to approve API access to bulk Land Registry data by
+        4 November 2026.
+    A6: KA to schedule the three-day company training programme; the first
+        session is planned for 12 January 2027.
+
+    7. Any other business
+    At KA's request, the deadline of A1 was moved to 13 November 2026 so that
+    the report can include the October data. The deadline of A4 is unchanged.
+
+    8. Next meeting
+    LMC4 will be held on 20 January 2027.
+
+# YAML anchor with the data used by every SQL question (never shown to the model).
+shared_sql_setup: &gia_db |
+  CREATE TABLE clients(client_id INTEGER PRIMARY KEY, name TEXT, sector TEXT);
+  CREATE TABLE projects(project_id INTEGER PRIMARY KEY, client_id INTEGER, service TEXT, start_date TEXT, fee REAL);
+  CREATE TABLE invoices(invoice_id INTEGER PRIMARY KEY, project_id INTEGER, issued_date TEXT, paid_date TEXT, amount REAL);
+  INSERT INTO clients VALUES
+    (1,'Northbank Living','Developer'),(2,'Halden Studio','Architect'),
+    (3,'Calder Estates','Developer'),(4,'Fieldline Planning','Planner'),
+    (5,'Orchard Homes','Developer'),(6,'Riverside Council','Public');
+  INSERT INTO projects VALUES
+    (101,1,'Daylight','2024-02-10',12000),(102,1,'Wind','2024-03-01',15000),
+    (103,1,'Rights of Light','2025-01-15',40000),(104,2,'Daylight','2024-06-20',8000),
+    (105,2,'Daylight','2025-02-11',9500),(106,3,'Party Wall','2023-11-05',6000),
+    (107,3,'Rights of Light','2024-01-20',55000),(108,4,'Daylight','2025-03-02',7000),
+    (109,5,'Wind','2023-05-14',18000),(110,5,'Daylight','2023-07-01',10000),
+    (111,6,'Solar PV','2025-04-10',22000),(112,6,'Solar PV','2024-09-01',20000);
+  INSERT INTO invoices VALUES
+    (1,101,'2024-03-15','2024-04-10',12000),(2,102,'2024-04-20','2024-06-19',15000),
+    (3,103,'2025-03-01','2025-03-21',20000),(4,103,'2025-05-01',NULL,20000),
+    (5,104,'2024-07-30','2024-08-29',8000),(6,105,'2025-03-20','2025-04-04',9500),
+    (7,106,'2023-12-10','2024-02-08',6000),(8,107,'2024-03-01','2024-03-11',55000),
+    (9,108,'2025-04-01',NULL,7000),(10,109,'2023-06-30','2023-09-28',18000),
+    (11,110,'2023-08-15','2023-10-14',10000),(12,111,'2025-05-15','2025-06-14',22000),
+    (13,112,'2024-10-01','2024-10-31',20000);
+
+# -----------------------------------------------------------------------------
+# Questions
+# -----------------------------------------------------------------------------
+categories:
+
+  # ---------------------------------------------------------------------------
+  # UK built-environment and process-mining knowledge (multiple choice)
+  # ---------------------------------------------------------------------------
+  domain_knowledge:
+    - id: dk_party_structure_notice
+      prompt: |
+        Under the Party Wall etc. Act 1996, what is the minimum period of notice
+        a building owner must give an adjoining owner before starting work on a
+        party wall under section 2 (a party structure notice)?
+        A) 14 days
+        B) One month
+        C) Two months
+        D) Three months
+        E) Six months
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_excavation_notice
+      prompt: |
+        Under the Party Wall etc. Act 1996, what is the minimum notice period for
+        an adjacent excavation notice under section 6?
+        A) 14 days
+        B) One month
+        C) Six weeks
+        D) Two months
+        E) Three months
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_deemed_dispute
+      prompt: |
+        A party structure notice is served and the adjoining owner does not
+        reply at all. Under the Party Wall etc. Act 1996, after how many days is
+        a dispute deemed to have arisen?
+        A) 7 days
+        B) 10 days
+        C) 14 days
+        D) 28 days
+        E) 30 days
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_vsc_criterion
+      prompt: |
+        According to the BRE guide "Site layout planning for daylight and
+        sunlight" (BR 209), when may the daylight to an existing window be
+        noticeably affected by a new development?
+        A) If its Vertical Sky Component (VSC) is below 27% AND less than 0.8 times its former value
+        B) If its VSC is below 27%, regardless of its former value
+        C) If its VSC is less than 0.8 times its former value, regardless of the absolute value
+        D) If its VSC is below 15% AND less than 0.5 times its former value
+        E) If its VSC falls by more than 4 percentage points
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_no_sky_line
+      prompt: |
+        In the BRE daylight distribution (No Sky Line) test, the effect on an
+        existing room may be noticeable if the area of the working plane that
+        receives direct skylight is reduced to less than what fraction of its
+        former value?
+        A) 0.5
+        B) 0.6
+        C) 0.7
+        D) 0.8
+        E) 0.9
+        Answer with the letter only.
+      check: answer_choice
+      expected: D
+
+    - id: dk_apsh_criterion
+      prompt: |
+        Under BRE BR 209, which combination describes when sunlight to an
+        existing window may be adversely affected?
+        A) It receives less than 25% of annual probable sunlight hours (APSH) or less than 5% APSH in the winter months, AND less than 0.8 times its former sunlight hours in either period, AND a reduction over the whole year greater than 4% of APSH
+        B) It receives less than 20% APSH or less than 10% winter APSH
+        C) It receives less than 27% APSH and less than 0.8 times its former value
+        D) It receives less than 25% APSH or less than 10% winter APSH, AND less than 0.7 times its former value
+        E) It loses any sunlight on 21 March
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_apsh_orientation
+      prompt: |
+        Under BRE BR 209, which existing windows need to be assessed for loss of
+        sunlight?
+        A) All windows of the neighbouring buildings
+        B) Windows facing within 90 degrees of due south
+        C) Windows facing within 90 degrees of due north
+        D) Only ground-floor windows
+        E) Only windows facing east or west
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_gardens
+      prompt: |
+        Under BRE BR 209, a garden or open space is considered adequately sunlit
+        if at least what proportion of its area receives at least two hours of
+        sunlight on 21 March?
+        A) 25%
+        B) 40%
+        C) 50%
+        D) 66%
+        E) 75%
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_bre_edition
+      prompt: |
+        In which year was the third edition of BRE BR 209 "Site layout planning
+        for daylight and sunlight" published?
+        A) 2008
+        B) 2011
+        C) 2016
+        D) 2019
+        E) 2022
+        Answer with the letter only.
+      check: answer_choice
+      expected: E
+
+    - id: dk_prescription
+      prompt: |
+        Under the Prescription Act 1832, a right to light can be acquired by
+        uninterrupted enjoyment of light for how many years?
+        A) 10
+        B) 12
+        C) 15
+        D) 20
+        E) 27
+        Answer with the letter only.
+      check: answer_choice
+      expected: D
+
+    - id: dk_lon_act
+      prompt: |
+        Under which Act can a landowner register a Light Obstruction Notice to
+        prevent a neighbour acquiring a right to light by prescription?
+        A) Party Wall etc. Act 1996
+        B) Rights of Light Act 1959
+        C) Prescription Act 1832
+        D) Town and Country Planning Act 1990
+        E) Law of Property Act 1925
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_lon_certificate
+      prompt: |
+        Before a Light Obstruction Notice can be registered, a certificate is
+        needed confirming that adequate notice has been given to the people
+        likely to be affected (or a temporary certificate in urgent cases).
+        Which body issues that certificate?
+        A) HM Land Registry
+        B) The Upper Tribunal (Lands Chamber)
+        C) The local planning authority's planning committee
+        D) The Royal Institution of Chartered Surveyors (RICS)
+        E) The Planning Inspectorate
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_waldram_50_50
+      prompt: |
+        In rights of light analysis with Waldram diagrams, the conventional
+        "50/50 rule" treats a room as adequately lit if at least half of its
+        area receives at least which sky factor (the "grumble point")?
+        A) 0.2%
+        B) 1%
+        C) 2%
+        D) 5%
+        E) 27%
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_colls
+      prompt: |
+        The House of Lords decision in Colls v Home and Colonial Stores (1904)
+        established that the owner of a right to light is entitled to:
+        A) Exactly the same amount of light as before the development
+        B) Sufficient light according to the ordinary notions of mankind for the comfortable use of the building
+        C) An unobstructed view of the sky from every window
+        D) At least 27% Vertical Sky Component at every window
+        E) Compensation for any reduction of light, however small
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_heaney
+      prompt: |
+        Which 2010 High Court case granted a mandatory injunction requiring the
+        removal of parts of an already-completed office building because it
+        infringed a neighbour's right to light?
+        A) HKRUK II (CHC) Ltd v Heaney
+        B) Shelfer v City of London Electric Lighting Co
+        C) Coventry v Lawrence
+        D) Colls v Home and Colonial Stores
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_uprn
+      prompt: |
+        What is the maximum number of digits in a Unique Property Reference
+        Number (UPRN) in Great Britain?
+        A) 8
+        B) 10
+        C) 12
+        D) 14
+        E) 16
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_toid
+      prompt: |
+        In Ordnance Survey MasterMap data, what does the identifier "TOID"
+        stand for?
+        A) Title Ownership Identifier
+        B) Topographic Identifier
+        C) Terrain Object Index Database
+        D) Total Occupancy Identifier
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_riba_stage3
+      prompt: |
+        In the RIBA Plan of Work 2020, what is Stage 3 called?
+        A) Concept Design
+        B) Spatial Coordination
+        C) Technical Design
+        D) Manufacturing and Construction
+        E) Preparation and Briefing
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_riba_count
+      prompt: |
+        How many stages does the RIBA Plan of Work 2020 have in total
+        (counting Stage 0)? Answer with a number only.
+      check: answer_numeric
+      expected: 8
+
+    - id: dk_lawson
+      prompt: |
+        Pedestrian wind comfort and safety around tall buildings in London is
+        most commonly assessed against which criteria?
+        A) Lawson criteria
+        B) Waldram criteria
+        C) BREEAM Hea 01 criteria
+        D) Beaufort-only criteria
+        E) Passivhaus criteria
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_event_log
+      prompt: |
+        Which three attributes are the minimum an event log needs for process
+        discovery in process mining?
+        A) Case ID, activity, timestamp
+        B) User, cost, resource
+        C) Case ID, resource, cost
+        D) Activity, cost, location
+        E) Timestamp, resource, department
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+    - id: dk_alpha
+      prompt: |
+        Which classic process discovery algorithm by van der Aalst builds a Petri
+        net directly from the ordering relations (directly-follows, causality,
+        parallel, choice) and is known to have problems with short loops of
+        length one and two?
+        A) Inductive Miner
+        B) Heuristic Miner
+        C) Alpha algorithm
+        D) Fuzzy Miner
+        E) Split Miner
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_inductive
+      prompt: |
+        Which discovery algorithm recursively splits the event log using "cuts"
+        and always returns a sound, block-structured process tree?
+        A) Alpha algorithm
+        B) Heuristic Miner
+        C) Inductive Miner
+        D) Fuzzy Miner
+        Answer with the letter only.
+      check: answer_choice
+      expected: C
+
+    - id: dk_precision
+      prompt: |
+        In conformance checking, which quality dimension penalises a process
+        model that allows a lot of behaviour that never appears in the event log?
+        A) Fitness
+        B) Precision
+        C) Generalisation
+        D) Simplicity
+        Answer with the letter only.
+      check: answer_choice
+      expected: B
+
+    - id: dk_mcp
+      prompt: |
+        What does the Model Context Protocol (MCP) mainly standardise?
+        A) How LLM applications connect to external tools and data sources
+        B) The file format of model weights
+        C) GPU memory scheduling for inference
+        D) The tokenizer vocabulary of language models
+        E) The licensing terms of open models
+        Answer with the letter only.
+      check: answer_choice
+      expected: A
+
+  # ---------------------------------------------------------------------------
+  # Multi-step numeric reasoning in the consultancy context
+  # ---------------------------------------------------------------------------
+  quant_reasoning:
+    - id: q_rol_share
+      context: fee_income
+      prompt: |
+        What percentage of total FY2025 fee income came from Rights of Light?
+        Give the percentage rounded to one decimal place, as a plain number
+        without the % sign.
+      check: answer_numeric
+      expected: 53.3
+      tolerance: 0.06
+
+    - id: q_total_growth
+      context: fee_income
+      prompt: |
+        By what percentage did total fee income grow from FY2024 to FY2025?
+        Round to one decimal place and answer with a plain number (no % sign).
+      check: answer_numeric
+      expected: 33.3
+      tolerance: 0.06
+
+    - id: q_fastest_growth
+      context: fee_income
+      prompt: |
+        Excluding the "Other" line, which service line grew fastest in
+        percentage terms from FY2024 to FY2025? Answer with the service line
+        name exactly as written in the table.
+      check: answer_exact
+      expected: ["Party Wall"]
+
+    - id: q_ktp_profit
+      prompt: |
+        A consultancy has a constant baseline annual revenue of GBP 20,000,000.
+        A KTP project is expected to add extra revenue equal to 1%, 2%, 3%, 4%
+        and 5% of the baseline in years 1 to 5 respectively. The net profit
+        margin on the extra revenue is 25%. What is the total extra net profit
+        over the five years, in GBP? Answer with a plain number.
+      check: answer_numeric
+      expected: 750000
+      tolerance: 0.5
+
+    - id: q_cross_sell_union
+      prompt: |
+        Of 240 projects that started as Daylight-only instructions, 15% later
+        also bought a Wind study and 10% later also bought Party Wall services.
+        5% of the 240 bought both. How many projects bought at least one
+        additional service? Answer with a number.
+      check: answer_numeric
+      expected: 48
+
+    - id: q_working_days
+      prompt: |
+        A fee proposal was issued on Monday 3 March 2025 and the invoice was
+        issued on Friday 28 March 2025. How many working days (Monday to
+        Friday, no public holidays) are there from the proposal to the invoice,
+        not counting the proposal day but counting the invoice day? Answer
+        with a number.
+      check: answer_numeric
+      expected: 19
+
+    - id: q_redline_area
+      prompt: |
+        A site's red line boundary is a polygon with these vertices in metres,
+        in order: (0,0), (40,0), (40,25), (15,40), (0,30). What is the site area
+        in square metres? Answer with a number.
+      check: answer_numeric
+      expected: 1337.5
+      tolerance: 0.01
+
+    - id: q_forecast
+      prompt: |
+        The monthly billing forecast weights each project's remaining fee by
+        its completion probability:
+        - Project A: GBP 40,000 at 75%
+        - Project B: GBP 25,000 at 50%
+        - Project C: GBP 60,000 at 100%
+        - Project D: GBP 18,000 at 25%
+        What is the forecast billing in GBP? Answer with a plain number.
+      check: answer_numeric
+      expected: 107000
+      tolerance: 0.5
+
+    - id: q_solar_yield
+      prompt: |
+        A flat roof has 1,250 m2 of area, of which 60% is usable for PV. Each
+        panel occupies 2.0 m2 and is rated 400 W; only whole panels can be
+        installed. The specific yield is 950 kWh per kWp per year. What is the
+        expected annual generation in kWh? Answer with a plain number.
+      check: answer_numeric
+      expected: 142500
+      tolerance: 0.5
+
+    - id: q_scan_time
+      prompt: |
+        A measured survey team scans 48 laser-scanner positions. Each scan
+        takes 3.5 minutes and moving to the next position takes 1.5 minutes
+        (count a move after every scan, including the last). Setting up on site
+        takes 20 minutes, and a 6-minute target check is done after positions
+        12, 24 and 36 (not after 48). How many minutes does the whole job take?
+        Answer with a number.
+      check: answer_numeric
+      expected: 278
+      tolerance: 0.01
+
+    - id: q_vsc_ratio
+      prompt: |
+        A neighbouring window has a Vertical Sky Component of 28.4% before a
+        development and 21.0% after it. What is the ratio of the new value to
+        the former value, rounded to two decimal places? Answer with a number.
+      check: answer_numeric
+      expected: 0.74
+      tolerance: 0.005
+
+    - id: q_party_wall_date
+      prompt: |
+        A party structure notice under section 3 of the Party Wall etc. Act 1996
+        is served on 10 March 2025 and the adjoining owner consents. What is the
+        earliest date the notifiable works may start, if the minimum notice
+        period simply runs to the same calendar day? Answer in YYYY-MM-DD format.
+      check: answer_exact
+      expected: ["2025-05-10"]
+
+    - id: q_ktp_total_months
+      prompt: |
+        A KTP project plan has these sequential stages and durations:
+        Stage 1 background research 3 months; Stage 2 requirements 1.5 months;
+        Stage 3 repository design 1.5 months; Stage 4 repository implementation
+        6 months; Stage 5 workflow design 3 months; Stage 6 workflow
+        implementation 4 months; Stage 7 process mining method 4 months;
+        Stage 8 impact and reporting 1 month.
+        How many months does the whole plan take? Answer with a number.
+      check: answer_numeric
+      expected: 24
+
+    - id: q_ktp_stage6_start
+      prompt: |
+        A KTP project starts on 8 December 2025. Its stages run strictly one
+        after another with these durations: Stage 1 = 3 months, Stage 2 = 1.5
+        months, Stage 3 = 1.5 months, Stage 4 = 6 months, Stage 5 = 3 months,
+        Stage 6 = 4 months, Stage 7 = 4 months, Stage 8 = 1 month.
+        In which month does Stage 6 start? Answer in YYYY-MM format.
+      check: answer_exact
+      expected: ["2027-03"]
+
+  # ---------------------------------------------------------------------------
+  # Process mining on a small event log
+  # ---------------------------------------------------------------------------
+  process_mining:
+    - id: pm_variants
+      context: event_log
+      prompt: |
+        How many distinct trace variants (distinct sequences of activities per
+        case) are in this event log? Answer with a number.
+      check: answer_numeric
+      expected: 5
+
+    - id: pm_top_variant_cases
+      context: event_log
+      prompt: |
+        How many cases follow the most frequent variant? Answer with a number.
+      check: answer_numeric
+      expected: 3
+
+    - id: pm_skip_dd
+      context: event_log
+      prompt: |
+        Among the cases that contain "Instruction", how many never perform
+        "Due Diligence"? Answer with a number.
+      check: answer_numeric
+      expected: 3
+
+    - id: pm_rework_df
+      context: event_log
+      prompt: |
+        How many times in total is "QA" directly followed by "Analysis" in the
+        same case (rework loops)? Answer with a number.
+      check: answer_numeric
+      expected: 2
+
+    - id: pm_analysis_qa_df
+      context: event_log
+      prompt: |
+        In the directly-follows graph of this log, what is the frequency of the
+        edge Analysis -> QA (count every occurrence in every case)? Answer with
+        a number.
+      check: answer_numeric
+      expected: 9
+
+    - id: pm_event_count
+      context: event_log
+      prompt: |
+        How many events are in the log in total? Answer with a number.
+      check: answer_numeric
+      expected: 67
+
+    - id: pm_conversion
+      context: event_log
+      prompt: |
+        What percentage of cases reach "Invoice"? Answer with a plain number
+        (no % sign), rounded to one decimal place.
+      check: answer_numeric
+      expected: 87.5
+      tolerance: 0.06
+
+    - id: pm_most_frequent_activities
+      context: event_log
+      prompt: |
+        Which activity or activities occur the most times in the log (count
+        every event)? If several activities tie, list all of them, separated by
+        commas, using the activity names exactly as in the log.
+      check: answer_set
+      expected: ["Fee Proposal", "Analysis", "QA"]
+
+    - id: pm_end_activities
+      context: event_log
+      prompt: |
+        Which activities appear as the LAST event of at least one case? List
+        them separated by commas, using the names exactly as in the log.
+      check: answer_set
+      expected: ["Invoice", "Fee Proposal"]
+
+    - id: pm_lead_time_gap
+      context: event_log
+      prompt: |
+        Enquiry and Invoice dates for the invoiced cases are:
+        P1 2025-01-06 -> 2025-02-14; P2 2025-01-08 -> 2025-03-10;
+        P3 2025-01-10 -> 2025-04-01; P4 2025-01-15 -> 2025-02-20;
+        P6 2025-02-03 -> 2025-03-03; P7 2025-02-05 -> 2025-04-16;
+        P8 2025-02-10 -> 2025-03-12.
+        Lead time is the number of calendar days from Enquiry date to Invoice
+        date. A case "has rework" if QA is directly followed by Analysis at
+        least once. What is the average lead time of invoiced cases WITH rework
+        minus the average lead time of invoiced cases WITHOUT rework? Answer
+        with a number rounded to one decimal place.
+      check: answer_numeric
+      expected: 36.7
+      tolerance: 0.06
+
+    - id: pm_fitness
+      prompt: |
+        Token-based replay of a log on a Petri net gives: produced tokens p = 20,
+        consumed tokens c = 20, missing tokens m = 2, remaining tokens r = 1.
+        Using fitness = 0.5 * (1 - m/c) + 0.5 * (1 - r/p), what is the fitness?
+        Answer with a number to three decimal places.
+      check: answer_numeric
+      expected: 0.925
+      tolerance: 0.0006
+
+  # ---------------------------------------------------------------------------
+  # Structured extraction into JSON (knowledge repository ingestion)
+  # ---------------------------------------------------------------------------
+  extraction:
+    - id: ex_planning_application
+      prompt: |
+        Extract data from this (fictional) planning application record:
+
+        "Ref: 25/04187/FUL - London Borough of Southwark. Demolition of the
+        existing two-storey warehouse and erection of a part 9, part 14 storey
+        building comprising 186 residential units (Class C3) and 1,250 sqm of
+        commercial floorspace (Class E) at ground floor, with cycle parking.
+        Site: 112-118 Example Street, London SE1 4XX. Applicant: Northbank
+        Living Ltd. Agent: Fieldline Planning. Validated 14 April 2025. Target
+        decision date: 14 July 2025."
+
+        Return ONLY a JSON object with these keys:
+        "reference" (string), "borough" (borough name only, e.g. "Camden"),
+        "max_storeys" (integer), "residential_units" (integer),
+        "commercial_sqm" (number), "applicant" (string),
+        "validated_date" (YYYY-MM-DD), "target_decision_date" (YYYY-MM-DD).
+      check: json_match
+      expected:
+        reference: "25/04187/FUL"
+        borough: "Southwark"
+        max_storeys: 14
+        residential_units: 186
+        commercial_sqm: 1250
+        applicant: "Northbank Living Ltd"
+        validated_date: "2025-04-14"
+        target_decision_date: "2025-07-14"
+
+    - id: ex_contacts
+      prompt: |
+        Extract the EXTERNAL project contacts from this (fictional) email. Do not
+        include anyone who works at GIA.
+
+        "Hi all - following our call, I am copying in Priya Shah, the scheme
+        architect at Halden Studio, and Tom Reeves from Calder Structural, who
+        is the structural engineer. Our planning consultant is Mei Lin at
+        Fieldline Planning. Sam from GIA will lead the daylight work.
+        Best regards, Daniel Okafor, Development Director, Northbank Living
+        (the client)."
+
+        Return ONLY a JSON object {"contacts": [...]} where each contact is
+        {"name": ..., "company": ..., "role": ...} and role is one of:
+        "client", "architect", "structural engineer", "planning consultant".
+      check: json_match
+      expected:
+        contacts:
+          - {name: "Daniel Okafor", company: "Northbank Living", role: "client"}
+          - {name: "Priya Shah", company: "Halden Studio", role: "architect"}
+          - {name: "Tom Reeves", company: "Calder Structural", role: "structural engineer"}
+          - {name: "Mei Lin", company: "Fieldline Planning", role: "planning consultant"}
+
+    - id: ex_services_requested
+      prompt: |
+        A (fictional) client writes: "We need a daylight and sunlight assessment
+        for the planning submission, plus a wind microclimate CFD study. Could
+        you also quote for party wall services for the terrace next door?
+        Rights of light advice is NOT needed at this stage - our lawyers are
+        handling it - and we already have a measured survey."
+
+        Return ONLY a JSON object {"services": [...]} listing the services the
+        client is asking GIA to provide or quote for. Use only these names:
+        "Daylight & Sunlight", "Wind", "Party Wall", "Rights of Light",
+        "Measured Survey", "Solar PV".
+      check: json_match
+      expected:
+        services: ["Daylight & Sunlight", "Wind", "Party Wall"]
+
+    - id: ex_title_register
+      prompt: |
+        Extract data from this (fictional) title register extract:
+
+        "Title number NGL123456. Edition date 02.07.2019. A: Property Register -
+        The Freehold land shown edged with red on the plan of the above title
+        filed at the Registry and being 21 Example Lane, London (NW1 0XX).
+        B: Proprietorship Register - Title absolute. PROPRIETOR: HALDEN ESTATES
+        LIMITED (Co. Regn. No. 01234567) of 5 Sample Road, London. The price
+        stated to have been paid on 3 June 2019 was GBP 4,250,000."
+
+        Return ONLY a JSON object with keys "title_number", "tenure"
+        ("Freehold" or "Leasehold"), "proprietor", "company_number" (string),
+        "price_paid" (number), "date_of_purchase" (YYYY-MM-DD).
+      check: json_match
+      expected:
+        title_number: "NGL123456"
+        tenure: "Freehold"
+        proprietor: "HALDEN ESTATES LIMITED"
+        company_number: "01234567"
+        price_paid: 4250000
+        date_of_purchase: "2019-06-03"
+
+    - id: ex_action_items
+      prompt: |
+        From these (fictional) weekly R&D meeting notes, extract every action
+        item with its owner and due date:
+
+        "Discussed the DD app roll-out. Mina will update the boundary-drawing
+        tool by Friday 19 September 2025. Joe said the Lons crawler results look
+        good - no action. Priya to send the cleaned UPRN list to the CAD team by
+        24 September 2025. We agreed that Joe will book the training room for
+        1 October 2025. Next meeting as usual."
+
+        Return ONLY a JSON object {"actions": [{"owner": ..., "due":
+        "YYYY-MM-DD", "action": ...}, ...]}.
+      check: json_match
+      expected:
+        actions:
+          - {owner: "Mina", due: "2025-09-19"}
+          - {owner: "Priya", due: "2025-09-24"}
+          - {owner: "Joe", due: "2025-10-01"}
+
+    - id: ex_vsc_failures
+      prompt: |
+        BRE rule: a window is noticeably affected (FAILS) if its proposed VSC is
+        below 27% AND the proposed VSC is less than 0.8 times the existing VSC.
+        Window results (existing VSC -> proposed VSC, in %):
+        W1 28.4 -> 21.0; W2 18.2 -> 16.9; W3 32.0 -> 30.1; W4 24.0 -> 19.5;
+        W5 26.5 -> 20.9.
+        Return ONLY a JSON object {"failing_windows": [...], "count": <int>}.
+      check: json_match
+      expected:
+        failing_windows: ["W1", "W5"]
+        count: 2
+
+    - id: ex_uprns
+      prompt: |
+        Extract the UPRNs (Unique Property Reference Numbers) from this note:
+        "Properties affected: 10 Example Road (UPRN 100023336956); Flat 2,
+        Sample House (uprn: 10091234567); also see job 25-0412 and invoice
+        12345678 - these are not UPRNs."
+        Return ONLY a JSON object {"uprns": [...]} with the UPRNs as strings.
+      check: json_match
+      expected:
+        uprns: ["100023336956", "10091234567"]
+
+    - id: ex_fee_quote
+      prompt: |
+        Turn this (fictional) fee quote into JSON:
+        "Daylight & Sunlight assessment: GBP 8,500 + VAT. Wind CFD study:
+        GBP 12,000 + VAT. Optional party wall schedule of condition at
+        GBP 1,750 per property for 3 properties, + VAT. VAT is charged at 20%."
+        Include every item, including the optional one. Return ONLY a JSON
+        object with keys "total_ex_vat" (number) and "total_inc_vat" (number).
+      check: json_match
+      expected:
+        total_ex_vat: 25750
+        total_inc_vat: 30900
+
+  # ---------------------------------------------------------------------------
+  # Applying explicit business / regulatory rules to scenarios
+  # ---------------------------------------------------------------------------
+  rule_application:
+    - id: ra_tower
+      context: cross_sell_rules
+      prompt: |
+        Scenario: a 12-storey residential tower, 38 m tall, with a fully glazed
+        facade, 300 m from an operational railway line and 4 km from the nearest
+        airport. A two-level basement will be excavated 2 m from a neighbouring
+        office building whose windows face the site. The existing site is a
+        single-storey car wash. A 3D context model has already been purchased.
+        The client has not mentioned carbon or renewables.
+        Which services should be recommended? List them separated by commas.
+      check: answer_set
+      expected: ["Wind", "Party Wall", "Rights of Light", "Solar Glare"]
+
+    - id: ra_extension
+      context: cross_sell_rules
+      prompt: |
+        Scenario: a two-storey rear extension, 7 m tall, built on the boundary
+        line with the neighbouring house. Brick facade. No neighbouring windows
+        face the site. There is no survey or 3D model of the site. The client
+        says they want the house to reach net zero.
+        Which services should be recommended? List them separated by commas.
+      check: answer_set
+      expected: ["Party Wall", "Measured Survey", "Solar PV"]
+
+    - id: ra_refurb
+      context: cross_sell_rules
+      prompt: |
+        Scenario: internal refurbishment of a 6-storey office building, 24 m
+        tall, entirely within the existing envelope (massing unchanged). No
+        excavation; the nearest neighbouring building is 15 m away. Stone
+        facade. A measured survey from 2023 exists. The client has not
+        mentioned carbon or renewables.
+        Which services should be recommended? List them separated by commas,
+        or answer NONE.
+      check: answer_exact
+      expected: ["NONE"]
+
+    - id: ra_hotel
+      context: cross_sell_rules
+      prompt: |
+        Scenario: a 7-storey hotel exactly 25.0 m tall replacing a 3-storey
+        building. Mostly glazed facade. The nearest airport runway is 1.4 km
+        away and there is no railway within 2 km. Foundations will be excavated
+        5 m from the nearest neighbour. Neighbouring flats have windows facing
+        the site. A context model exists. The client wants rooftop renewables
+        as part of a BREEAM Excellent target.
+        Which services should be recommended? List them separated by commas.
+      check: answer_set
+      expected: ["Wind", "Rights of Light", "Solar PV"]
+
+    - id: ra_vsc_windows
+      prompt: |
+        BRE rule: a window FAILS if its proposed VSC is below 27% AND the
+        proposed VSC is less than 0.8 times its existing VSC.
+        Results (existing -> proposed VSC, %):
+        W1 27.5 -> 22.1; W2 30.0 -> 26.9; W3 22.0 -> 17.0; W4 15.0 -> 11.9;
+        W5 35.0 -> 27.0.
+        Which windows fail? List their IDs separated by commas, or NONE.
+      check: answer_set
+      expected: ["W3", "W4"]
+
+    - id: ra_sunlight_windows
+      prompt: |
+        Simplified sunlight rule. A window FAILS only if ALL of these are true:
+        (a) it faces within 90 degrees of due south, i.e. its orientation
+            bearing is between 90 and 270 degrees inclusive;
+        (b) annual APSH after < 25 OR winter APSH after < 5;
+        (c) annual after < 0.8 x annual before OR winter after < 0.8 x winter before;
+        (d) annual before - annual after > 4.
+        Windows (bearing; annual APSH before -> after; winter APSH before -> after):
+        S1 180; 40 -> 22; 12 -> 6
+        S2 200; 30 -> 26; 8 -> 4
+        S3 10; 20 -> 10; 3 -> 1
+        S4 95; 28 -> 21; 6 -> 5.5
+        S5 270; 26 -> 24; 9 -> 7
+        S6 135; 50 -> 39; 15 -> 11
+        Which windows fail? List their IDs separated by commas, or NONE.
+      check: answer_set
+      expected: ["S1", "S4"]
+
+    - id: ra_party_wall_notices_a
+      prompt: |
+        Notice types (use these labels):
+        s1 = line of junction notice: building a new wall at or astride the
+             boundary line where there is no existing wall.
+        s2 = party structure notice: work to an existing party wall, e.g.
+             cutting into it to insert beams.
+        s6 = adjacent excavation notice: excavating (i) within 3 m of a
+             neighbour's building to a depth below the bottom of its
+             foundations, or (ii) within 6 m of it where the excavation would
+             cut a line drawn downwards at 45 degrees from the bottom of its
+             foundations.
+        Works: the building owner will cut into the existing party wall to
+        insert steel beams, and excavate a basement 2.5 m from the neighbour's
+        house to a depth below the neighbour's foundations.
+        Which notices are required? List the labels separated by commas.
+      check: answer_set
+      expected: ["s2", "s6"]
+
+    - id: ra_party_wall_notices_b
+      prompt: |
+        Notice types (use these labels):
+        s1 = line of junction notice: building a new wall at or astride the
+             boundary line where there is no existing wall.
+        s2 = party structure notice: work to an existing party wall.
+        s6 = adjacent excavation notice: excavating (i) within 3 m of a
+             neighbour's building to a depth below the bottom of its
+             foundations, or (ii) within 6 m of it where the excavation would
+             cut a line drawn downwards at 45 degrees from the bottom of its
+             foundations.
+        Works: a new garden wall will be built astride the boundary line, where
+        there is currently no wall. A garden room will be built 5 m from the
+        neighbour's house on strip footings 0.6 m deep; the neighbour's house
+        foundations are 1.0 m deep. Nothing is done to any existing party wall.
+        Which notices are required? List the labels separated by commas.
+      check: answer_set
+      expected: ["s1"]
+
+  # ---------------------------------------------------------------------------
+  # Executable Python (the model's code is run against hidden asserts)
+  # ---------------------------------------------------------------------------
+  code_exec:
+    - id: code_uprn
+      entry_point: is_valid_uprn
+      prompt: |
+        Write a Python function `is_valid_uprn(value)` that returns True if
+        `value` is a valid UPRN and False otherwise. Rules: `value` may be an
+        int or a str; a str may have surrounding whitespace, which is ignored;
+        after that it must consist only of digits; it must have between 1 and
+        12 digits; and its integer value must be greater than 0. Negative
+        numbers and empty strings are invalid. Do not raise exceptions.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        assert is_valid_uprn(100023336956) is True
+        assert is_valid_uprn("100023336956") is True
+        assert is_valid_uprn(" 10091234567 ") is True
+        assert is_valid_uprn("1000233369561") is False
+        assert is_valid_uprn("12a4") is False
+        assert is_valid_uprn(0) is False
+        assert is_valid_uprn("0000") is False
+        assert is_valid_uprn("") is False
+        assert is_valid_uprn(-5) is False
+        assert is_valid_uprn("-5") is False
+        assert is_valid_uprn(7) is True
+
+    - id: code_vsc
+      entry_point: vsc_noticeable
+      prompt: |
+        Write a Python function `vsc_noticeable(before, after)` that returns
+        True if a window's daylight is noticeably affected under the BRE rule:
+        the proposed VSC `after` is below 27 AND `after` is less than 0.8 times
+        the existing VSC `before`. Both arguments are floats in percent.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        assert vsc_noticeable(28.4, 21.0) is True
+        assert vsc_noticeable(18.2, 16.9) is False
+        assert vsc_noticeable(32.0, 30.1) is False
+        assert vsc_noticeable(26.5, 20.9) is True
+        assert vsc_noticeable(24.0, 19.5) is False
+        assert vsc_noticeable(30.0, 27.0) is False
+        assert vsc_noticeable(40.0, 26.9) is True
+
+    - id: code_party_wall_date
+      entry_point: earliest_start
+      prompt: |
+        Write a Python function `earliest_start(served, notice_type)` where
+        `served` is a datetime.date and `notice_type` is one of "s1", "s3" or
+        "s6". Party structure notices ("s3") need 2 months' notice; line of
+        junction ("s1") and adjacent excavation ("s6") notices need 1 month.
+        Return the date that many calendar months after `served`, on the same
+        day of the month; if that day does not exist in the target month, use
+        the last day of that month. Raise ValueError for any other notice type.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        from datetime import date
+        assert earliest_start(date(2025, 3, 10), "s3") == date(2025, 5, 10)
+        assert earliest_start(date(2025, 12, 31), "s3") == date(2026, 2, 28)
+        assert earliest_start(date(2024, 1, 31), "s6") == date(2024, 2, 29)
+        assert earliest_start(date(2025, 11, 15), "s1") == date(2025, 12, 15)
+        assert earliest_start(date(2025, 12, 15), "s1") == date(2026, 1, 15)
+        try:
+            earliest_start(date(2025, 1, 1), "s2")
+            raise SystemExit("expected ValueError")
+        except ValueError:
+            pass
+
+    - id: code_variants
+      entry_point: trace_variants
+      prompt: |
+        Write a Python function `trace_variants(events)` for process mining.
+        `events` is a list of (case_id, activity) tuples in global
+        chronological order; events of different cases may be interleaved.
+        Return a dict mapping each variant - the tuple of a case's activities in
+        order - to the number of cases that follow it.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        ev = [("A","Enquiry"),("B","Enquiry"),("A","Quote"),("C","Enquiry"),
+              ("B","Quote"),("A","Invoice"),("C","Quote"),("B","Invoice"),
+              ("C","Quote"),("C","Invoice"),("D","Enquiry")]
+        r = trace_variants(ev)
+        assert r == {("Enquiry","Quote","Invoice"): 2,
+                     ("Enquiry","Quote","Quote","Invoice"): 1,
+                     ("Enquiry",): 1}, r
+        assert trace_variants([]) == {}
+
+    - id: code_dfg
+      entry_point: directly_follows
+      prompt: |
+        Write a Python function `directly_follows(events)`. `events` is a list
+        of (case_id, activity) tuples in global chronological order (cases may
+        be interleaved). Return a dict mapping (a, b) to the number of times
+        activity b directly follows activity a within the same case.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        ev = [("A","E"),("B","E"),("A","Q"),("B","Q"),("A","QA"),("B","QA"),
+              ("A","An"),("A","QA"),("B","I"),("A","I")]
+        r = directly_follows(ev)
+        assert r == {("E","Q"): 2, ("Q","QA"): 2, ("QA","An"): 1, ("An","QA"): 1,
+                     ("QA","I"): 2}, r
+        assert directly_follows([("X","a")]) == {}
+
+    - id: code_shoelace
+      entry_point: polygon_area
+      prompt: |
+        Write a Python function `polygon_area(points)` that returns the area of
+        a simple polygon given as a list of (x, y) tuples in metres, in either
+        winding order. The list may or may not repeat the first point at the
+        end. The result must always be non-negative.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        pts = [(0,0),(40,0),(40,25),(15,40),(0,30)]
+        assert abs(polygon_area(pts) - 1337.5) < 1e-9
+        assert abs(polygon_area(pts + [pts[0]]) - 1337.5) < 1e-9
+        assert abs(polygon_area(list(reversed(pts))) - 1337.5) < 1e-9
+        assert abs(polygon_area([(0,0),(2,0),(2,2),(0,2)]) - 4.0) < 1e-9
+
+    - id: code_waldram
+      entry_point: adequately_lit
+      prompt: |
+        Write a Python function `adequately_lit(grid)` for the rights-of-light
+        "50/50 rule". `grid` is a 2D list (list of rows) of sky factor values in
+        percent; cells outside the room are None. Return True if at least 50% of
+        the room's cells (the non-None cells) have a sky factor of at least 0.2,
+        otherwise False. Raise ValueError if the room has no cells.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        assert adequately_lit([[0.3, 0.1], [0.2, 0.0]]) is True
+        assert adequately_lit([[0.3, 0.1], [0.19, 0.0]]) is False
+        assert adequately_lit([[None, 0.5, None], [0.1, 0.1, None]]) is False
+        assert adequately_lit([[None, 0.5], [0.1, None]]) is True
+        try:
+            adequately_lit([[None, None]])
+            raise SystemExit("expected ValueError")
+        except ValueError:
+            pass
+
+    - id: code_planning_ref
+      entry_point: parse_planning_ref
+      prompt: |
+        Write a Python function `parse_planning_ref(ref)` that parses planning
+        application references of the form YY/NNNNN/TYPE or YYYY/NNNNN/TYPE,
+        e.g. "25/04187/FUL" or "2024/1234/p". Surrounding whitespace is allowed.
+        YEAR is 2 or 4 digits (2-digit years mean 2000+YY); NUMBER is 3 to 6
+        digits; TYPE is 1 to 6 letters. Return a dict {"year": int,
+        "number": int, "type": str} with TYPE in upper case, or None if the
+        string does not match this format exactly.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        assert parse_planning_ref("25/04187/FUL") == {"year": 2025, "number": 4187, "type": "FUL"}
+        assert parse_planning_ref("2024/1234/p") == {"year": 2024, "number": 1234, "type": "P"}
+        assert parse_planning_ref(" 23/00012/LBC ") == {"year": 2023, "number": 12, "type": "LBC"}
+        assert parse_planning_ref("25-04187-FUL") is None
+        assert parse_planning_ref("25/04187") is None
+        assert parse_planning_ref("25/12/FUL") is None
+        assert parse_planning_ref("25/04187/FUL2") is None
+        assert parse_planning_ref("abc") is None
+
+    - id: code_haversine
+      entry_point: haversine_m
+      prompt: |
+        Write a Python function `haversine_m(lat1, lon1, lat2, lon2)` that
+        returns the great-circle distance in metres between two WGS84 points
+        given in decimal degrees, using the haversine formula with an Earth
+        radius of 6,371,000 m.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        import math
+        assert abs(haversine_m(0, 0, 0, 1) - 6371000 * math.pi / 180) < 0.01
+        assert abs(haversine_m(0, 0, 90, 0) - 6371000 * math.pi / 2) < 0.01
+        assert haversine_m(51.5, -0.12, 51.5, -0.12) == 0
+        d1 = haversine_m(51.5074, -0.1278, 48.8566, 2.3522)
+        d2 = haversine_m(48.8566, 2.3522, 51.5074, -0.1278)
+        assert abs(d1 - d2) < 1e-6 and 340000 < d1 < 346000, d1
+
+    - id: code_cross_sell
+      entry_point: cross_sell
+      prompt: |
+        Write a Python function `cross_sell(p)` that returns the alphabetically
+        sorted list of services to recommend for project dict `p`, applying ALL
+        of these rules:
+        - "Wind" if p["height_m"] >= 25 or p["storeys"] >= 8
+        - "Party Wall" if (p["excavation_distance_m"] is not None and
+          p["excavation_distance_m"] <= 3) or p["on_boundary"]
+        - "Rights of Light" if p["windows_face_site"] and p["massing_increase"]
+        - "Solar Glare" if p["glazed_facade"] and ((p["runway_distance_m"] is
+          not None and p["runway_distance_m"] <= 1000) or
+          (p["railway_distance_m"] is not None and p["railway_distance_m"] <= 500))
+        - "Measured Survey" if not p["has_context_model"] and not p["has_survey"]
+        - "Solar PV" if p["mentions_carbon"]
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        base = dict(height_m=10, storeys=3, excavation_distance_m=None, on_boundary=False,
+                    windows_face_site=False, massing_increase=False, glazed_facade=False,
+                    runway_distance_m=None, railway_distance_m=None,
+                    has_context_model=True, has_survey=False, mentions_carbon=False)
+        assert cross_sell(base) == []
+        tower = dict(base, height_m=38, storeys=12, excavation_distance_m=2,
+                     windows_face_site=True, massing_increase=True, glazed_facade=True,
+                     railway_distance_m=300)
+        assert cross_sell(tower) == ["Party Wall", "Rights of Light", "Solar Glare", "Wind"]
+        ext = dict(base, on_boundary=True, has_context_model=False, mentions_carbon=True)
+        assert cross_sell(ext) == ["Measured Survey", "Party Wall", "Solar PV"]
+        hotel = dict(base, height_m=25.0, storeys=7, excavation_distance_m=5,
+                     windows_face_site=True, massing_increase=True, glazed_facade=True,
+                     runway_distance_m=1400, mentions_carbon=True)
+        assert cross_sell(hotel) == ["Rights of Light", "Solar PV", "Wind"]
+        edge = dict(base, excavation_distance_m=3, glazed_facade=True, runway_distance_m=1000,
+                    storeys=8)
+        assert cross_sell(edge) == ["Party Wall", "Solar Glare", "Wind"]
+
+    - id: code_working_days
+      entry_point: working_days
+      prompt: |
+        Write a Python function `working_days(start, end, holidays=())` where
+        `start` and `end` are datetime.date objects. Return the number of
+        working days (Monday-Friday, excluding any date in `holidays`) after
+        `start` up to and including `end`. Return 0 if `end` <= `start`.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        from datetime import date
+        assert working_days(date(2025, 3, 3), date(2025, 3, 28)) == 19
+        assert working_days(date(2025, 3, 3), date(2025, 3, 28), [date(2025, 3, 17)]) == 18
+        assert working_days(date(2025, 3, 3), date(2025, 3, 28), [date(2025, 3, 15)]) == 19
+        assert working_days(date(2025, 3, 7), date(2025, 3, 10)) == 1
+        assert working_days(date(2025, 3, 10), date(2025, 3, 10)) == 0
+        assert working_days(date(2025, 3, 10), date(2025, 3, 1)) == 0
+
+    - id: code_sunlight
+      entry_point: sunlight_fails
+      prompt: |
+        Write a Python function `sunlight_fails(bearing, annual_before,
+        annual_after, winter_before, winter_after)` that returns True only if
+        ALL of these hold:
+        (a) 90 <= bearing <= 270 (the window faces within 90 degrees of south);
+        (b) annual_after < 25 or winter_after < 5;
+        (c) annual_after < 0.8 * annual_before or winter_after < 0.8 * winter_before;
+        (d) annual_before - annual_after > 4.
+        Reply with only one ```python code block, standard library only.
+      check: python_exec
+      tests: |
+        assert sunlight_fails(180, 40, 22, 12, 6) is True
+        assert sunlight_fails(200, 30, 26, 8, 4) is False
+        assert sunlight_fails(10, 20, 10, 3, 1) is False
+        assert sunlight_fails(95, 28, 21, 6, 5.5) is True
+        assert sunlight_fails(270, 26, 24, 9, 7) is False
+        assert sunlight_fails(135, 50, 39, 15, 11) is False
+        assert sunlight_fails(90, 30, 20, 10, 9) is True
+
+  # ---------------------------------------------------------------------------
+  # SQL for the "GIA AI chatbot" business questions (run on SQLite)
+  # ---------------------------------------------------------------------------
+  sql:
+    - id: sql_top_clients
+      context: gia_db_schema
+      prompt: |
+        Question: who are our top 3 clients by total project fee (all
+        projects, all time)? Return exactly two columns: client name, total
+        fee - highest total first.
+      check: sql_exec
+      setup: *gia_db
+      ordered: true
+      expected_rows:
+        - ["Northbank Living", 67000]
+        - ["Calder Estates", 61000]
+        - ["Riverside Council", 42000]
+
+    - id: sql_fastest_payers
+      context: gia_db_schema
+      prompt: |
+        Question: which clients pay the quickest? For every client with at
+        least one PAID invoice, return exactly two columns: client name and the
+        average number of days from issued_date to paid_date over their paid
+        invoices, rounded to 1 decimal place. Order from fastest to slowest.
+      check: sql_exec
+      setup: *gia_db
+      ordered: true
+      round: 1
+      expected_rows:
+        - ["Halden Studio", 22.5]
+        - ["Riverside Council", 30.0]
+        - ["Calder Estates", 35.0]
+        - ["Northbank Living", 35.3]
+        - ["Orchard Homes", 75.0]
+
+    - id: sql_lapsed_clients
+      context: gia_db_schema
+      prompt: |
+        Question: which clients did we work with before 2025 (a project starting
+        before 2025-01-01) but have no project starting in 2025? Return exactly
+        one column: client name.
+      check: sql_exec
+      setup: *gia_db
+      ordered: false
+      expected_rows:
+        - ["Calder Estates"]
+        - ["Orchard Homes"]
+
+    - id: sql_cross_sell_targets
+      context: gia_db_schema
+      prompt: |
+        Question: who are our cross-selling targets, i.e. clients that have
+        used exactly one distinct service? Return exactly two columns: client
+        name and that service.
+      check: sql_exec
+      setup: *gia_db
+      ordered: false
+      expected_rows:
+        - ["Halden Studio", "Daylight"]
+        - ["Fieldline Planning", "Daylight"]
+        - ["Riverside Council", "Solar PV"]
+
+    - id: sql_outstanding
+      context: gia_db_schema
+      prompt: |
+        Question: how much does each client owe us? Return exactly two columns:
+        client name and the total amount of their unpaid invoices, only for
+        clients with at least one unpaid invoice.
+      check: sql_exec
+      setup: *gia_db
+      ordered: false
+      expected_rows:
+        - ["Northbank Living", 20000]
+        - ["Fieldline Planning", 7000]
+
+    - id: sql_revenue_by_year
+      context: gia_db_schema
+      prompt: |
+        Question: what was the paid revenue per year? Considering only paid
+        invoices, return exactly two columns: the year of issued_date (as a
+        4-digit year) and the sum of invoice amounts, ordered by year ascending.
+      check: sql_exec
+      setup: *gia_db
+      ordered: true
+      expected_rows:
+        - [2023, 34000]
+        - [2024, 110000]
+        - [2025, 51500]
+
+    - id: sql_services_clients
+      context: gia_db_schema
+      prompt: |
+        Question: which services are used by at least 2 different clients?
+        Return exactly two columns: service and number of distinct clients,
+        ordered by the count descending, then service name ascending.
+      check: sql_exec
+      setup: *gia_db
+      ordered: true
+      expected_rows:
+        - ["Daylight", 4]
+        - ["Rights of Light", 2]
+        - ["Wind", 2]
+
+    - id: sql_developer_share
+      context: gia_db_schema
+      prompt: |
+        Question: what percentage of total project fees comes from clients in
+        the 'Developer' sector? Return a single value: the percentage rounded to
+        1 decimal place (e.g. 42.5).
+      check: sql_exec
+      setup: *gia_db
+      ordered: true
+      round: 1
+      expected_rows:
+        - [70.1]
+
+  # ---------------------------------------------------------------------------
+  # Reading a longer document carefully (corrections, distractors)
+  # ---------------------------------------------------------------------------
+  long_context:
+    - id: lc_open_actions_ka
+      context: lmc3_minutes
+      prompt: |
+        How many of the action items listed under "6. Action items" are owned by
+        the KTP Associate (KA)? Answer with a number.
+      check: answer_numeric
+      expected: 3
+
+    - id: lc_a1_deadline
+      context: lmc3_minutes
+      prompt: |
+        What is the current deadline for the ERP/CRM data quality report?
+        Answer in YYYY-MM-DD format.
+      check: answer_exact
+      expected: ["2026-11-13"]
+
+    - id: lc_budget_left
+      context: lmc3_minutes
+      prompt: |
+        How much of the hardware and cloud contingency remains unspent, in GBP?
+        Answer with a plain number.
+      check: answer_numeric
+      expected: 5650
+      tolerance: 0.5
+
+    - id: lc_ingestion_growth
+      context: lmc3_minutes
+      prompt: |
+        By what percentage has weekly planning-application ingestion increased
+        since LMC2? Answer with a plain number without the % sign.
+      check: answer_numeric
+      expected: 60
+      tolerance: 0.06
+
+    - id: lc_pilot_team
+      context: lmc3_minutes
+      prompt: |
+        Which team will pilot the Workflow Manager first? Answer with the team
+        name only (e.g. "Wind").
+      check: answer_exact
+      expected: ["Party Wall", "Party Wall team", "The Party Wall team"]
+
+    - id: lc_risk_raised
+      context: lmc3_minutes
+      prompt: |
+        Which risk ID was raised to High? Answer with the ID only.
+      check: answer_exact
+      expected: ["R4"]
+
+    - id: lc_days_to_next
+      context: lmc3_minutes
+      prompt: |
+        How many calendar days are there from this meeting to the next LMC
+        meeting? Answer with a number.
+      check: answer_numeric
+      expected: 98
+
+    - id: lc_uprn_gap
+      context: lmc3_minutes
+      prompt: |
+        By how many percentage points is the UPRN address-matching rate below
+        the target agreed at LMC2? Answer with a number.
+      check: answer_numeric
+      expected: 4
+
+  # ---------------------------------------------------------------------------
+  # Turkish reasoning (answer still ends with an ANSWER line)
+  # ---------------------------------------------------------------------------
+  turkish:
+    - id: tr_cross_sell_growth
+      prompt: |
+        Bir danışmanlık firmasında 2024 yılında 120 Daylight projesinin %25'ine
+        ek olarak Wind çalışması satıldı. 2025 yılında ise 150 Daylight
+        projesinin %30'una Wind satıldı. Wind çapraz satış adedi yüzde kaç
+        arttı? Cevabı % işareti olmadan sadece sayı olarak ver.
+      check: answer_numeric
+      expected: 50
+      tolerance: 0.06
+
+    - id: tr_syllogism
+      prompt: |
+        Tüm Party Wall işleri bir sörveyör ataması gerektirir. Bazı sörveyör
+        atamaları dış danışmanlarla yapılır. Buna göre "bazı Party Wall işleri
+        kesinlikle dış danışmanlarla yapılır" sonucu çıkarılabilir mi?
+        Cevap olarak sadece EVET ya da HAYIR yaz.
+      check: answer_exact
+      expected: ["HAYIR", "hayir"]
+
+    - id: tr_end_date
+      prompt: |
+        Bir proje 14 Mart 2025'te başladı ve 3 ay 10 gün sürdü (önce 3 ay
+        eklenir, sonra 10 gün). Proje hangi tarihte bitti? Cevabı YYYY-AA-GG
+        biçiminde ver.
+      check: answer_exact
+      expected: ["2025-06-24"]
+
+    - id: tr_rework_share
+      prompt: |
+        Bir süreç günlüğünde 40 vaka var. Bunların 28'i faturaya ulaştı.
+        Faturaya ulaşan vakaların 7'sinde yeniden çalışma (rework) var.
+        Faturaya ulaşan vakaların yüzde kaçı rework içermez? Cevabı % işareti
+        olmadan sadece sayı olarak ver.
+      check: answer_numeric
+      expected: 75
+      tolerance: 0.06

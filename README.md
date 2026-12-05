@@ -26,11 +26,17 @@ Each model is tested against **short (~50 tokens)**, **medium (~500 tokens)**
 and **long (~2000 tokens)** prompts. A warmup run absorbs model load time, then
 N measured repeats (default 3) are averaged with standard deviation.
 
-**Quality** — a small config-defined set of question / expected-answer pairs
-across categories (math, logic, Turkish comprehension, coding, JSON formatting).
-Only mechanically-checkable answers are used (exact match, contains, regex,
-numeric tolerance, JSON parse), so scoring is fully automatic. The starter set
-is intentionally small — extend it in `config.yaml`.
+**Quality** — question sets ("suites") in `suites/*.yaml`, scored fully
+automatically:
+
+| Suite | Questions | What it tests |
+|---|---|---|
+| `basic` | 43 | The original easy starter set (strong models score 100%) |
+| `ktp_hard` | 98 | Hard questions in the KTP / UK built-environment context: party wall, BRE daylight & sunlight, rights of light, process mining on an event log, JSON extraction, cross-selling rules, **executed** Python, **executed** SQL, long meeting minutes, Turkish reasoning |
+
+`ktp_hard` uses strict grading: answers must end with an `ANSWER: ...` line,
+Python answers are run against hidden asserts and SQL answers are run on an
+in-memory SQLite database. All names and figures in it are fictional.
 
 ## Requirements
 
@@ -75,8 +81,14 @@ Everything is controlled by `config.yaml`:
 - `ollama_options` — generation parameters passed to Ollama, e.g. `num_thread`
   (set to the machine's thread count, such as 32 on the Xeon 4215R), `num_ctx`,
   `temperature`, `seed`.
+- `think` / `think_overrides` — thinking mode for reasoning models (`null` =
+  model default, `false`, `true`, or `low`/`medium`/`high` for gpt-oss). Models
+  that do not support thinking are detected and called without it.
 - `speed` — `repeats`, `warmup`, `max_tokens`, and the prompt files.
-- `quality.tests` — the question set, grouped by category.
+- `quality.suites` — the suite files; `quality.default_suites` — the suites run
+  when `--suite` is not given (default: `ktp_hard`).
+- `quality.allow_code_execution` — run model-written Python for `python_exec`
+  questions (separate `python -I` process, temp folder, timeout).
 
 ## Usage
 
@@ -101,6 +113,43 @@ python benchmark.py --models qwen2.5:7b llama3.1:8b
 $env:OLLAMA_HOST = "http://gpu-box:11434"; python benchmark.py --label gpu
 # Linux:
 OLLAMA_HOST=http://gpu-box:11434 python benchmark.py --label gpu
+```
+
+#### Quality suites and thinking mode
+
+```bash
+# List suites and categories
+python benchmark.py --list-suites
+
+# Only the new hard KTP questions (no speed test)
+python benchmark.py --quality-only --suite ktp_hard --label ktp
+
+# Same, with thinking off / on - compare the two result files
+python benchmark.py --quality-only --suite ktp_hard --think false --label ktp_nothink
+python benchmark.py --quality-only --suite ktp_hard --think true  --label ktp_think
+
+# A subset: some categories or single questions
+python benchmark.py --quality-only --suite ktp_hard --categories sql code_exec
+python benchmark.py --quality-only --suite ktp_hard --ids pm_variants sql_top_clients
+
+# Old and new suites together
+python benchmark.py --quality-only --suite basic ktp_hard
+```
+
+On a CPU-only server the full `ktp_hard` suite takes roughly 30-90 minutes per
+model with `--think false`, and several times longer with thinking on. After
+each model finishes, results are saved to `results/_partial_<label>.json`, so
+an interrupted run does not lose finished models.
+
+Each answer in the result JSON records `passed`, what the grader `extracted`, a
+failure `note`, `done_reason` (`length` = token limit hit), `eval_count`,
+`thinking_chars` and the duration.
+
+To check the suites themselves without any model (expected answers, hidden
+tests and SQL results are verified with reference solutions):
+
+```bash
+python tools/validate_suites.py
 ```
 
 Each run writes a timestamped file into `results/`, e.g.
@@ -129,15 +178,22 @@ browser. You can compare two machines, two models, or any number of runs.
 llm-benchmark/
 ├── benchmark.py          # main entry point (speed + quality)
 ├── compare_report.py     # builds the HTML comparison report
-├── config.yaml           # models, host, repeats, options, quality tests
+├── config.yaml           # models, host, repeats, options, think, suite list
 ├── requirements.txt
 ├── prompts/              # short/medium/long prompt files
+├── suites/
+│   ├── basic.yaml        # original 43 easy questions
+│   └── ktp_hard.yaml     # 98 hard KTP / built-environment questions
+├── tools/
+│   ├── validate_suites.py     # checks every question without a model
+│   └── reference_solutions.py # golden Python/SQL used by the validator
 ├── src/
 │   ├── config.py         # YAML load + OLLAMA_HOST override
 │   ├── hardware.py       # machine + GPU info
-│   ├── ollama_client.py  # /api/tags and /api/generate (stream + non-stream)
+│   ├── ollama_client.py  # /api/tags and /api/generate (stream + non-stream, think)
 │   ├── speed_bench.py    # speed measurement + aggregation
-│   ├── quality_bench.py  # quality tests + automatic grading
+│   ├── quality_bench.py  # suite loading/selection + quality runner
+│   ├── grading.py        # automatic grading (ANSWER line, JSON, Python, SQL)
 │   └── results.py        # timestamped JSON output
 └── results/              # output JSON (git-ignored)
 ```

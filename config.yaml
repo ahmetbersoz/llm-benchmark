@@ -38,6 +38,22 @@ ollama_options:
   temperature: 0
   seed: 42
 
+# Thinking / reasoning mode for thinking-capable models (qwen3, gemma4,
+# gpt-oss, ...). Sent as Ollama's top-level `think` field.
+#   null   - not sent: each model uses its own default (behaviour of older runs)
+#   false  - thinking off (fast, short answers)
+#   true   - thinking on
+#   low | medium | high - reasoning effort (gpt-oss; gpt-oss cannot fully turn
+#            thinking off, so `false` may have no effect on it)
+# Models that do not support thinking (e.g. qwen3-coder) are detected
+# automatically and get the request without the field.
+# The CLI flag --think overrides this for every model.
+think: null
+# Optional per-model values, used when --think is not given, e.g.
+#   think_overrides:
+#     "gpt-oss:20b": "low"
+think_overrides: {}
+
 # -----------------------------------------------------------------------------
 # Speed benchmark settings
 # -----------------------------------------------------------------------------
@@ -60,193 +76,21 @@ speed:
 # Quality benchmark settings
 # -----------------------------------------------------------------------------
 quality:
-  # Max tokens for quality answers (code/JSON answers need a bit of room).
+  # Default max tokens for answers. A suite file can set its own `max_tokens`
+  # (the KTP suite uses more, because thinking models spend tokens reasoning).
   max_tokens: 512
-  # Test set grouped by category. Supported check types:
-  #   exact_match  - normalized answer equals `expected`
-  #   contains     - `expected` substring appears in the answer
-  #   regex        - `expected` regex matches the answer
-  #   numeric      - any number in the answer equals `expected` (within tolerance)
-  #   json_valid   - answer parses as JSON; `required_keys` must be present
-  #   keywords_all - every string in `expected` appears in the answer
-  #   keywords_any - at least one string in `expected` appears in the answer
-  tests:
-    math:
-      - id: math_1
-        prompt: "What is 17 multiplied by 23? Reply with only the number."
-        check: numeric
-        expected: 391
-      - id: math_2
-        prompt: "A train travels 60 km in 45 minutes. What is its average speed in km/h? Reply with only the number."
-        check: numeric
-        expected: 80
-      - id: math_3
-        prompt: "What is 144 divided by 12? Reply with only the number."
-        check: numeric
-        expected: 12
-      - id: math_4
-        prompt: "What is 15% of 200? Reply with only the number."
-        check: numeric
-        expected: 30
-      - id: math_5
-        prompt: "What is the sum of the first 10 positive integers (1 through 10)? Reply with only the number."
-        check: numeric
-        expected: 55
-      - id: math_6
-        prompt: "What is 2 to the power of 10? Reply with only the number."
-        check: numeric
-        expected: 1024
-      - id: math_7
-        prompt: "What is 7 factorial (7!)? Reply with only the number."
-        check: numeric
-        expected: 5040
-      - id: math_8
-        prompt: "What is the square root of 169? Reply with only the number."
-        check: numeric
-        expected: 13
-      - id: math_9
-        prompt: "A rectangle is 8 cm wide and 5 cm tall. What is its area in square cm? Reply with only the number."
-        check: numeric
-        expected: 40
-      - id: math_10
-        prompt: "Write 3/4 as a decimal. Reply with only the number."
-        check: numeric
-        expected: 0.75
-
-    logic:
-      - id: logic_1
-        prompt: "All roses are flowers. Some flowers fade quickly. Can we conclude that some roses fade quickly? Answer yes or no."
-        check: regex
-        expected: "\\bno\\b"
-      - id: logic_2
-        prompt: "If it takes 5 machines 5 minutes to make 5 widgets, how many minutes does it take 100 machines to make 100 widgets? Reply with only the number."
-        check: numeric
-        expected: 5
-      - id: logic_3
-        prompt: "All Bloops are Razzies and all Razzies are Lazzies. Are all Bloops definitely Lazzies? Answer yes or no."
-        check: regex
-        expected: "\\byes\\b"
-      - id: logic_4
-        prompt: "A bat and a ball cost 1.10 dollars in total. The bat costs 1.00 dollar more than the ball. How much does the ball cost in cents? Reply with only the number."
-        check: numeric
-        expected: 5
-      - id: logic_5
-        prompt: "What number comes next in the sequence 2, 4, 8, 16? Reply with only the number."
-        check: numeric
-        expected: 32
-      - id: logic_6
-        prompt: "What number comes next in the Fibonacci sequence 1, 1, 2, 3, 5, 8? Reply with only the number."
-        check: numeric
-        expected: 13
-      - id: logic_7
-        prompt: "Tom is older than Jane. Jane is older than Sam. Is Tom older than Sam? Answer yes or no."
-        check: regex
-        expected: "\\byes\\b"
-      - id: logic_8
-        prompt: "If today is Monday, what day of the week will it be in 3 days? Reply with only the day name."
-        check: contains
-        expected: "Thursday"
-      - id: logic_9
-        prompt: "Alice, Bob, and Carol are in a line. Alice is in front of Bob, and Bob is in front of Carol. Who is last in line? Reply with only the name."
-        check: contains
-        expected: "Carol"
-
-    coding:
-      - id: code_1
-        prompt: "Write a Python function named `is_even` that returns True if a number is even. Reply with only the code."
-        check: keywords_all
-        expected: ["def is_even", "% 2"]
-      - id: code_2
-        prompt: "In Python, how do you reverse a string s? Give a single one-line expression."
-        check: contains
-        expected: "[::-1]"
-      - id: code_3
-        prompt: "Write a Python function named `add` that returns the sum of two numbers a and b. Reply with only the code."
-        check: keywords_all
-        expected: ["def add", "return"]
-      - id: code_4
-        prompt: "In Python, how do you get the number of elements in a list named items? Give a single one-line expression."
-        check: contains
-        expected: "len(items)"
-      - id: code_5
-        prompt: "In Python, which built-in function converts a string to an integer? Reply with only the function name."
-        check: contains
-        expected: "int"
-      - id: code_6
-        prompt: "Write a Python list comprehension that builds a list of the squares of the numbers 0 to 9. Reply with only the code."
-        check: keywords_all
-        expected: ["for", "range"]
-      - id: code_7
-        prompt: "In Python, give a one-line boolean expression that checks whether the key 'k' exists in a dict named d."
-        check: contains
-        expected: "in d"
-      - id: code_8
-        prompt: "Write a SQL query that selects all columns of all rows from a table named users. Reply with only the query."
-        check: keywords_all
-        expected: ["select", "*", "users"]
-      - id: code_9
-        prompt: "In JavaScript, declare a constant named x equal to 5. Reply with only the code."
-        check: keywords_all
-        expected: ["const", "x", "5"]
-
-    json_format:
-      - id: json_1
-        prompt: 'Return a JSON object with keys "name" (string) and "age" (number) for a person named Alice who is 30. Reply with only JSON.'
-        check: json_valid
-        required_keys: ["name", "age"]
-      - id: json_2
-        prompt: "Output a JSON array containing the first three prime numbers. Reply with only JSON."
-        check: json_valid
-      - id: json_3
-        prompt: 'Return a JSON object with keys "city" (string) and "population" (number) for Paris with population 2000000. Reply with only JSON.'
-        check: json_valid
-        required_keys: ["city", "population"]
-      - id: json_4
-        prompt: 'Return a JSON object describing a book with keys "title", "author" and "year". Use any values. Reply with only JSON.'
-        check: json_valid
-        required_keys: ["title", "author", "year"]
-      - id: json_5
-        prompt: "Output a JSON array of the three strings red, green and blue. Reply with only JSON."
-        check: json_valid
-      - id: json_6
-        prompt: 'Return a JSON object with a key "items" whose value is an array of the numbers 1, 2 and 3. Reply with only JSON.'
-        check: json_valid
-        required_keys: ["items"]
-      - id: json_7
-        prompt: 'Return a JSON object with keys "success" (boolean, true) and "count" (number, 3). Reply with only JSON.'
-        check: json_valid
-        required_keys: ["success", "count"]
-
-    general_knowledge:
-      - id: gk_1
-        prompt: "What is the capital of France? Reply with only the city name."
-        check: contains
-        expected: "Paris"
-      - id: gk_2
-        prompt: "How many continents are there on Earth? Reply with only the number."
-        check: numeric
-        expected: 7
-      - id: gk_3
-        prompt: "Which planet is known as the Red Planet? Reply with only the planet name."
-        check: contains
-        expected: "Mars"
-      - id: gk_4
-        prompt: "In what year did World War II end? Reply with only the year."
-        check: numeric
-        expected: 1945
-      - id: gk_5
-        prompt: "What is the largest ocean on Earth? Reply with only the name."
-        check: contains
-        expected: "Pacific"
-      - id: gk_6
-        prompt: "How many sides does a hexagon have? Reply with only the number."
-        check: numeric
-        expected: 6
-      - id: gk_7
-        prompt: "What is the chemical symbol for gold? Reply with only the symbol."
-        check: regex
-        expected: "\\bAu\\b"
-      - id: gk_8
-        prompt: "Who wrote the play Romeo and Juliet? Reply with only the author's name."
-        check: contains
-        expected: "Shakespeare"
+  # Characters of each answer kept in the result JSON.
+  answer_max_chars: 1500
+  # python_exec questions run the model's code (+ the suite's asserts) in a
+  # separate `python -I` process inside a temporary folder, with a timeout.
+  # Set to false to skip running model-written code (those questions then fail).
+  allow_code_execution: true
+  code_timeout_s: 10
+  # Question suites (YAML files). List them with:  python benchmark.py --list-suites
+  suites:
+    basic: "suites/basic.yaml"        # original 43 easy questions
+    ktp_hard: "suites/ktp_hard.yaml"  # hard, KTP / built-environment questions
+  # Suites run when --suite is not given. Run only the new questions with
+  #   python benchmark.py --quality-only --suite ktp_hard
+  # and both with --suite basic ktp_hard.
+  default_suites: ["ktp_hard"]
