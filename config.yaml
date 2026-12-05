@@ -21,9 +21,10 @@ models:
   - "gemma4:12b"
   - "qwen3:8b"
   - "qwen3-coder:30b"
-  - "gemma4:26b-a4b"
+  - "gemma4:26b"
   - "gpt-oss:20b"
   - "qwen3:4b"
+  - "qwen4:35b-a3b"
 
 # Ollama generation options passed through to /api/generate.
 # See: https://github.com/ollama/ollama/blob/main/docs/modelfile.md#valid-parameters-and-values
